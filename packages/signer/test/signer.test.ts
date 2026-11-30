@@ -162,6 +162,15 @@ describe("@evolustr/signer", () => {
       expect(onR4.events).toHaveLength(1);
     });
 
+    it("three relays answer empty and one answers CLOSED (rate-limited): no first use (#64)", async () => {
+      const t = setup();
+      const mem = memoryRelays({ closed: new Set(["wss://r4"]) });
+      const s = createEvolustrSigner(t.host({ holdsNsec: false, relays: mem.relays, relayUrls: FOUR, relayQuorum: 3, passkeys: memoryPasskeys({ rpId: "signer.example", store: t.passkeyStore }) }));
+      expect(await s.enrollPasskey()).toMatchObject({ ok: false, error: { type: "relaysUnavailable" } });
+      // Nothing was published anywhere.
+      for (const url of FOUR) expect(mem.store(url)).toHaveLength(0);
+    });
+
     it("three relays answer empty and one refuses the connection: first use goes ahead", async () => {
       const t = setup();
       const mem = memoryRelays({ refused: new Set(["wss://r4"]) });

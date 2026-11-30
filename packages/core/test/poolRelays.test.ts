@@ -6,11 +6,13 @@ import { startTestRelay } from "./support/relay.ts";
 
 const relay = startTestRelay(7790);
 const silent = startTestRelay(7791, { silent: true });
+const limiting = startTestRelay(7792, { closes: "rate-limited: slow down" });
 const pool = new SimplePool();
 afterAll(async () => {
   pool.destroy();
   await relay.close();
   await silent.close();
+  await limiting.close();
 });
 
 // Unreachable relays are covered with memoryRelays: in Node, nostr-tools closes a
@@ -45,6 +47,15 @@ describe("poolRelays against a real WebSocket relay", () => {
     const f = await fetchReplaceable(relays, ["ws://localhost:7790", "ws://localhost:7791"], { author: getPublicKey(sk), kind: VAULT_KIND, d: "evolustr:quorum" }, 3000, 1);
     expect(Date.now() - start).toBeLessThan(2000);
     expect(f.kind === "found" && f.event.content).toBe("here");
+  }, 10000);
+
+  it("a relay that answers CLOSED (rate-limited) is pending, not failed hard: no \"none\" (#64)", async () => {
+    const relays = poolRelays(pool);
+    const urls = ["ws://localhost:7790", "ws://localhost:7792"];
+    const r = await relays.query(urls, { kinds: [VAULT_KIND], "#d": ["nothing"] }, 3000);
+    expect(r).toMatchObject({ answered: ["ws://localhost:7790"], failed: ["ws://localhost:7792"], pending: ["ws://localhost:7792"] });
+    const f = await fetchReplaceable(relays, urls, { author: "00".repeat(32), kind: VAULT_KIND, d: "nothing" }, 3000);
+    expect(f).toEqual({ kind: "incomplete" });
   }, 10000);
 
   it("publishes and fetches a replaceable event", async () => {
