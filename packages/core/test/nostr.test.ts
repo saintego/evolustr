@@ -70,6 +70,15 @@ describe("vault events over relays", () => {
     expect(await fetchReplaceable(allRefused.relays, URLS, addr)).toEqual({ kind: "incomplete" });
   });
 
+  it("a relay that answers CLOSED keeps none undecided: it may hold the vault (#64)", async () => {
+    const { signer, pubkey } = user();
+    const addr = { author: pubkey, kind: VAULT_KIND, d: "evolustr:v1:x" };
+    const mem = memoryRelays({ closed: new Set(["wss://r3"]) });
+    await publishReplaceable(mem.relays, ["wss://r3"], signer, { kind: VAULT_KIND, created_at: 5, tags: [["d", "evolustr:v1:x"]], content: "vault" });
+    expect(await fetchReplaceable(mem.relays, URLS, addr)).toEqual({ kind: "incomplete" });
+    expect(await fetchReplaceable(mem.relays, URLS, addr, 5000, 2)).toEqual({ kind: "incomplete" });
+  });
+
   it("picks the newest version when relays disagree", async () => {
     const { signer, pubkey } = user();
     const mem = memoryRelays();

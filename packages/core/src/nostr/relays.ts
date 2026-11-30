@@ -19,7 +19,13 @@ export const poolRelays = (pool: SimplePool = new SimplePool()): Relays => ({
   query: async (urls, filter, timeoutMs, opts) => {
     const events = new Map<string, NostrEvent>();
     const idsByRelay = new Map<string, Set<string>>();
-    /** "answered", "hard" (refused or closed: it won't answer), or "timeout". */
+    /**
+     * "answered", "hard" (the connection failed: refused, DNS, TLS; it won't
+     * answer), or "timeout" (it may still hold the event, #64): no answer in
+     * time, or the relay closed the subscription after connecting (NIP-01
+     * CLOSED, e.g. "rate-limited:" or "auth-required:", or a dropped
+     * connection).
+     */
     const one = async (url: string): Promise<"answered" | "hard" | "timeout"> => {
       const ids = new Set<string>();
       idsByRelay.set(url, ids);
@@ -47,7 +53,8 @@ export const poolRelays = (pool: SimplePool = new SimplePool()): Relays => ({
               settle("answered");
               sub.close();
             },
-            onclose: () => settle("hard"),
+            // A relay that connected and then closed may hold the event (#64).
+            onclose: () => settle("timeout"),
           });
           timer = setTimeout(() => {
             settle("timeout");
@@ -118,10 +125,13 @@ export const poolRelays = (pool: SimplePool = new SimplePool()): Relays => ({
 /**
  * In-memory relays for tests. Each URL is a separate store; URLs in `down`
  * fail every request as unreachable (they might still hold events), URLs in
- * `refused` refuse the connection (#62). Replaceable events (kind 30000–39999)
- * keep only the newest.
+ * `refused` refuse the connection (#62), URLs in `closed` answer every query
+ * with NIP-01 CLOSED (rate-limited, auth-required: they might still hold
+ * events, #64). Replaceable events (kind 30000–39999) keep only the newest.
  */
-export const memoryRelays = (opts: { readonly down?: Set<string>; readonly refused?: Set<string> } = {}) => {
+export const memoryRelays = (
+  opts: { readonly down?: Set<string>; readonly refused?: Set<string>; readonly closed?: Set<string> } = {},
+) => {
   const stores = new Map<string, NostrEvent[]>();
   const store = (url: string): NostrEvent[] => {
     let s = stores.get(url);
@@ -142,16 +152,19 @@ export const memoryRelays = (opts: { readonly down?: Set<string>; readonly refus
   };
   const down = opts.down ?? new Set<string>();
   const refused = opts.refused ?? new Set<string>();
+  const closed = opts.closed ?? new Set<string>();
   const out = (u: string) => down.has(u) || refused.has(u);
+  // Unanswered queries: closed relays count as pending, like unreachable ones.
+  const unanswered = (u: string) => out(u) || closed.has(u);
   const relays: Relays = {
     query: (urls, filter) => {
-      const answered = urls.filter((u) => !out(u));
+      const answered = urls.filter((u) => !unanswered(u));
       const per = new Map(answered.map((u) => [u, store(u).filter((e) => matchFilter(toNtFilter(filter), e as Parameters<typeof matchFilter>[1]))] as const));
       return Promise.resolve({
         events: [...per.values()].flat(),
         answered,
-        failed: urls.filter(out),
-        pending: urls.filter((u) => down.has(u)),
+        failed: urls.filter(unanswered),
+        pending: urls.filter((u) => down.has(u) || closed.has(u)),
         idsByRelay: new Map([...per].map(([u, es]) => [u, new Set(es.map((e) => e.id))])),
       });
     },
@@ -161,5 +174,5 @@ export const memoryRelays = (opts: { readonly down?: Set<string>; readonly refus
       return Promise.resolve({ accepted, failed: urls.filter((u) => !accepted.includes(u)) });
     },
   };
-  return { relays, down, refused, put, store };
+  return { relays, down, refused, closed, put, store };
 };
