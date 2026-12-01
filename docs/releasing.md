@@ -2,7 +2,7 @@
 
 The five packages (`@evolustr/core`, `client`, `signer`, `react`, `rn`) are released **together, with one version number**. They depend on each other at exact versions, so a release always bumps all five.
 
-Publishing runs in GitHub Actions with npm **trusted publishing** (OIDC): no npm token is stored anywhere, and every version gets a provenance badge linking it to the workflow run that built it. Nobody can publish from a laptop: each package on npmjs.com only accepts this repository's `publish.yml` workflow, running in the `npm` environment (set up in [#21](https://github.com/saintego/evolustr/issues/21)).
+Publishing runs in GitHub Actions with npm **trusted publishing** (OIDC): no npm token is stored anywhere, and every version gets a provenance badge linking it to the workflow run that built it. Nobody can publish from a laptop: each package on npmjs.com only accepts this repository's `publish.yml` workflow, running in the `npm` environment, with permission to run `npm publish` (set up in [#21](https://github.com/saintego/evolustr/issues/21)).
 
 ## Choosing the version
 
@@ -69,7 +69,7 @@ A version with a suffix (`0.2.0-beta.1`) is published under the npm tag `next` i
 ## When something goes wrong
 
 - **The run failed halfway** (a flaky test or a relay, a network error): run the workflow again. Packages already published are skipped, and the rest are published.
-- **`E403` or "not authorized" on publish**: the package's trusted publisher on npmjs.com (package → Settings → Trusted publishing) must say exactly user `saintego`, repository `evolustr`, workflow `publish.yml`, environment `npm`. A renamed workflow file or environment breaks it.
+- **`E403` or "not authorized" on publish**: the package's trusted publisher on npmjs.com (package → Settings → Trusted publishing) must say exactly user `saintego`, repository `evolustr`, workflow `publish.yml`, environment `npm`. A renamed workflow file or environment breaks it. "OIDC permission denied for this action" means the trusted publisher doesn't allow the command: its permissions must include **npm publish** (with "npm stage publish" only, a plain `npm publish` is refused).
 - **A bad version went out**: a published version can't be changed, and its number can never be used again, even after unpublishing. Publish a fixed patch version. To warn people off the bad one, from a computer logged in with `npm login`:
 
   ```sh
