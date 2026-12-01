@@ -1,8 +1,8 @@
 name: Publish to npm
-# Manual: Actions → Publish to npm → Run workflow.
-# Uses npm trusted publishing (OIDC): no long-lived token. One-time setup in #21:
-# add this repository and workflow as a trusted publisher for each package on
-# npmjs.com, and create the protected "npm" environment (Settings → Environments).
+# Manual: Actions → Publish to npm → Run workflow. Steps: docs/releasing.md.
+# Uses npm trusted publishing (OIDC): no long-lived token. Each package on
+# npmjs.com lists this repository, this workflow and the "npm" environment as
+# its trusted publisher (#21).
 on:
   workflow_dispatch:
 
@@ -29,4 +29,20 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-      - run: npm publish --provenance -w @evolustr/core -w @evolustr/client -w @evolustr/signer -w @evolustr/react -w @evolustr/rn
+      # One package at a time, dependencies first. A version already on npm is
+      # skipped, so a run that failed halfway can simply be run again.
+      # Prereleases (0.2.0-beta.1) go to the "next" tag, not "latest".
+      - name: Publish
+        run: |
+          for p in core signer client react rn; do
+            name="@evolustr/$p"
+            version=$(node -p "require('./packages/$p/package.json').version")
+            if npm view "$name@$version" version >/dev/null 2>&1; then
+              echo "$name@$version is already on npm: skipped"
+              continue
+            fi
+            tag=latest
+            case "$version" in *-*) tag=next ;; esac
+            npm publish --provenance --tag "$tag" -w "$name"
+            echo "Published $name@$version ($tag)"
+          done

@@ -177,6 +177,8 @@ npm test
 
 TypeScript (strict), Vitest, functional style: plain data, pure functions, side effects behind injected interfaces (`Signer`, `Relays`, `Passkeys`, `AppDatabase`, `SecretCache`), so everything except the browser layer is tested in Node.
 
+Releasing to npm: [docs/releasing.md](docs/releasing.md).
+
 Tools: [`tools/passkey-prf-test.html`](tools/passkey-prf-test.html) ([live](https://saintego.github.io/evolustr/tools/passkey-prf-test.html)) checks whether a browser's passkeys support what strict mode needs.
 
 ## License
