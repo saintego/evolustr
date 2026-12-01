@@ -1,6 +1,12 @@
 # @evolustr/client
 
-Opens an app's [Evolu](https://www.evolu.dev) database for the signed-in Nostr user, on any device. See the [main README](../../README.md) for the quick start and [SPEC.md](../../SPEC.md) for the design.
+> ⚠️ **Early alpha: don't use it for data you can't afford to lose.**
+>
+> Evolustr has not had a security audit, and its vault format and APIs may still change without a migration path. It has been tested mainly with simulated signers, relays and passkeys; testing on real devices has only started.
+>
+> Keep your own backup of anything important, save your recovery phrase, and don't use it to protect high-value secrets (keys to funds, bank credentials). See the [project README](https://github.com/saintego/evolustr#readme) and the [open issues](https://github.com/saintego/evolustr/issues).
+
+Opens an app's [Evolu](https://www.evolu.dev) database for the signed-in Nostr user, on any device. See the [main README](https://github.com/saintego/evolustr#readme) for the quick start and [SPEC.md](https://github.com/saintego/evolustr/blob/main/SPEC.md) for the design.
 
 Every method returns a `Result`: `{ ok: true, value }` or `{ ok: false, error: { type, message } }`.
 

@@ -1,6 +1,6 @@
 {
   "name": "@evolustr/react",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "type": "module",
   "license": "MIT",
   "exports": {
@@ -16,8 +16,8 @@
     "README.md"
   ],
   "dependencies": {
-    "@evolustr/client": "0.0.0",
-    "@evolustr/core": "0.0.0"
+    "@evolustr/client": "0.1.0",
+    "@evolustr/core": "0.1.0"
   },
   "peerDependencies": {
     "react": ">=18"
@@ -28,7 +28,7 @@
     "react": "19.3.1",
     "react-dom": "^19.3.1"
   },
-  "description": "React bindings for @evolustr/client.",
+  "description": "React bindings for @evolustr/client. Early alpha: not audited, formats may change.",
   "types": "./dist/index.d.ts",
   "sideEffects": false,
   "repository": {

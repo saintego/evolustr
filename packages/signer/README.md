@@ -1,6 +1,12 @@
 # @evolustr/signer
 
-The signer side of Evolustr: lets a Nostr signer (iframe signer, browser extension, NIP-46 bunker, NIP-55 Android signer) give each app its own strong key. Read the [integration guide](../../docs/signer-integration.md) first; the design is in [SPEC.md](../../SPEC.md) §5.
+> ⚠️ **Early alpha: don't use it for data you can't afford to lose.**
+>
+> Evolustr has not had a security audit, and its vault format and APIs may still change without a migration path. It has been tested mainly with simulated signers, relays and passkeys; testing on real devices has only started.
+>
+> Keep your own backup of anything important, save your recovery phrase, and don't use it to protect high-value secrets (keys to funds, bank credentials). See the [project README](https://github.com/saintego/evolustr#readme) and the [open issues](https://github.com/saintego/evolustr/issues).
+
+The signer side of Evolustr: lets a Nostr signer (iframe signer, browser extension, NIP-46 bunker, NIP-55 Android signer) give each app its own strong key. Read the [integration guide](https://github.com/saintego/evolustr/blob/main/docs/signer-integration.md) first; the design is in [SPEC.md](https://github.com/saintego/evolustr/blob/main/SPEC.md) §5.
 
 ## Host interface
 
