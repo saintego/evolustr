@@ -1,6 +1,6 @@
 {
   "name": "@evolustr/signer",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "type": "module",
   "license": "MIT",
   "exports": {
@@ -16,7 +16,7 @@
     "README.md"
   ],
   "dependencies": {
-    "@evolustr/core": "0.0.0",
+    "@evolustr/core": "0.1.0",
     "nostr-tools": "2.26.1"
   },
   "description": "The Evolustr Signer API for Nostr signers: per-app keys and one passkey for all apps.",

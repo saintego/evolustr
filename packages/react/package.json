@@ -1,6 +1,6 @@
 {
   "name": "@evolustr/react",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "type": "module",
   "license": "MIT",
   "exports": {
@@ -16,8 +16,8 @@
     "README.md"
   ],
   "dependencies": {
-    "@evolustr/client": "0.0.0",
-    "@evolustr/core": "0.0.0"
+    "@evolustr/client": "0.1.0",
+    "@evolustr/core": "0.1.0"
   },
   "peerDependencies": {
     "react": ">=18"

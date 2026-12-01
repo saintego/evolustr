@@ -12,8 +12,8 @@
   "dependencies": {
     "@evolu/common": "8.30.0",
     "@evolu/web": "3.9.1",
-    "@evolustr/client": "0.0.0",
-    "@evolustr/core": "0.0.0"
+    "@evolustr/client": "0.1.0",
+    "@evolustr/core": "0.1.0"
   },
   "devDependencies": {
     "vite": "8.4.0"
