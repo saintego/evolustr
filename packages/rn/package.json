@@ -1,7 +1,7 @@
 {
   "name": "@evolustr/rn",
   "version": "0.1.0",
-  "description": "React Native adapters for Evolustr: native passkeys, NIP-55 and NIP-46 signers, secure storage.",
+  "description": "React Native adapters for Evolustr: native passkeys, NIP-55 and NIP-46 signers, secure storage. Early alpha: not audited, formats may change.",
   "type": "module",
   "license": "MIT",
   "exports": {

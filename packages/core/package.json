@@ -21,7 +21,7 @@
     "@scure/bip39": "2.4.0",
     "nostr-tools": "2.26.1"
   },
-  "description": "Shared crypto, vault format and Nostr I/O for Evolustr.",
+  "description": "Shared crypto, vault format and Nostr I/O for Evolustr. Early alpha: not audited, formats may change.",
   "types": "./dist/index.d.ts",
   "sideEffects": false,
   "repository": {

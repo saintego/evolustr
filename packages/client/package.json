@@ -23,7 +23,7 @@
   "devDependencies": {
     "@evolustr/signer": "0.1.0"
   },
-  "description": "Open an app's Evolu database with a Nostr login, on any device.",
+  "description": "Open an app's Evolu database with a Nostr login, on any device. Early alpha: not audited, formats may change.",
   "types": "./dist/index.d.ts",
   "sideEffects": false,
   "repository": {
