@@ -19,6 +19,7 @@ import {
   createQueryBuilder,
   id,
 } from "@evolu/common";
+import type { MutationOptions } from "@evolu/common/local-first";
 import { type Bytes, sHash, sha256Hex } from "@evolustr/core";
 import type { AppDatabase, OpenDatabase, Row } from "./database.ts";
 
@@ -74,9 +75,19 @@ export const evoluDatabases = <S extends EvoluSchema>(options: EvoluDatabaseOpti
     current = evolu;
     const e = evolu as Loose;
 
+    /**
+     * Settles when Evolu stored the change (#73): `onSuccess`, or `onError` when
+     * it couldn't (Evolu 8.28 renamed `onComplete`, which never ran then). The
+     * options are typed, so a rename fails the build despite `Loose`. A
+     * mutation that throws, such as one over `maxMutationSize`, rejects too.
+     */
     const upsert = (table: string, values: Record<string, unknown>) =>
-      new Promise<void>((resolve) => {
-        e.upsert(table, values, { onComplete: resolve });
+      new Promise<void>((resolve, reject) => {
+        const options: MutationOptions = {
+          onSuccess: () => resolve(),
+          onError: (error) => reject(new Error(`Evolu could not store the change: ${String(error.error)}`)),
+        };
+        e.upsert(table, values, options);
       });
 
     const db: AppDatabase = {
