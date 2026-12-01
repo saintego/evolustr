@@ -2,7 +2,9 @@
 
 The five packages (`@evolustr/core`, `client`, `signer`, `react`, `rn`) are released **together, with one version number**. They depend on each other at exact versions, so a release always bumps all five.
 
-Publishing runs in GitHub Actions with npm **trusted publishing** (OIDC): no npm token is stored anywhere, and every version gets a provenance badge linking it to the workflow run that built it. Nobody can publish from a laptop: each package on npmjs.com only accepts this repository's `publish.yml` workflow, running in the `npm` environment (set up in [#21](https://github.com/saintego/evolustr/issues/21)).
+Publishing runs in GitHub Actions with npm **trusted publishing** (OIDC): no npm token is stored anywhere, and every version gets a provenance badge linking it to the workflow run that built it. Each package on npmjs.com only accepts this repository's `publish.yml` workflow, running in the `npm` environment (set up in [#21](https://github.com/saintego/evolustr/issues/21)).
+
+Publishing is **staged**: the trusted publishers allow only `npm stage publish`, not `npm publish`. The workflow uploads each version without making it public, and a maintainer then approves it with 2FA. So a stolen workflow run can at most stage a version nobody approves.
 
 ## Choosing the version
 
@@ -48,9 +50,20 @@ Commit as "Release 0.1.1", open a PR to `main`, and merge it once CI passes. The
 
 GitHub → **Actions** → **Publish to npm** → **Run workflow** (branch `main`) → **Run workflow**.
 
-The run waits for the `npm` environment: open the run, click **Review deployments**, tick `npm` and **Approve and deploy**. It then typechecks, tests, builds, and publishes the packages in dependency order (core, signer, client, react, rn). A version that is already on npm is skipped.
+The run waits for the `npm` environment: open the run, click **Review deployments**, tick `npm` and **Approve and deploy**. It then typechecks, tests, builds, and stages the packages in dependency order (core, signer, client, react, rn). A version that is already on npm, or already staged, is skipped. Nothing is public yet.
 
-### 5. Check the result
+### 5. Approve the staged versions
+
+From a computer, logged in with `npm login` (2FA on the account), approve each package in the same order, core first:
+
+```sh
+npm stage list @evolustr/core          # shows the stage id of 0.1.1
+npm stage approve <stage-id>           # asks for the 2FA code, then publishes
+```
+
+Repeat for `signer`, `client`, `react` and `rn`. `npm stage download <stage-id>` fetches the tarball if you want to look inside first; `npm stage reject <stage-id>` throws a staged version away (its number can then be staged again).
+
+### 6. Check the result
 
 ```sh
 npm view @evolustr/client version dist-tags
@@ -58,7 +71,7 @@ npm view @evolustr/client version dist-tags
 
 Each package page on npmjs.com should show the new version and a **Provenance** section that names the workflow run. (`0.1.0` has none: it was published by hand, once, so the trusted publishers could be set up.)
 
-### 6. Tag it and write release notes
+### 7. Tag it and write release notes
 
 GitHub → **Releases** → **Draft a new release** → tag `v0.1.1` (new tag, target `main`) → title `0.1.1` → notes on what changed for apps and signers, breaking changes and format changes first → **Publish release**.
 
@@ -69,7 +82,8 @@ A version with a suffix (`0.2.0-beta.1`) is published under the npm tag `next` i
 ## When something goes wrong
 
 - **The run failed halfway** (a flaky test or a relay, a network error): run the workflow again. Packages already published are skipped, and the rest are published.
-- **`E403` or "not authorized" on publish**: the package's trusted publisher on npmjs.com (package → Settings → Trusted publishing) must say exactly user `saintego`, repository `evolustr`, workflow `publish.yml`, environment `npm`. A renamed workflow file or environment breaks it.
+- **`E403` or "not authorized" on publish**: the package's trusted publisher on npmjs.com (package → Settings → Trusted publishing) must say exactly user `saintego`, repository `evolustr`, workflow `publish.yml`, environment `npm`. A renamed workflow file or environment breaks it. "OIDC permission denied for this action" means the workflow ran a command the trusted publisher doesn't allow: with "npm stage publish" permission only, a plain `npm publish` is refused.
+- **A staged version was wrong**: `npm stage reject <stage-id>`, fix it on `main`, and run the workflow again.
 - **A bad version went out**: a published version can't be changed, and its number can never be used again, even after unpublishing. Publish a fixed patch version. To warn people off the bad one, from a computer logged in with `npm login`:
 
   ```sh
