@@ -94,6 +94,19 @@ if (evolustr.isProtectedEvent(event)) requireConfirmation(); // §5.5 rule 2
 
 The prompt should say "<app> wants to change your Evolustr data keys".
 
+**One exception (§5.5 rule 2, #76):** an update that only adds wraps to the caller's own app vault may be signed without a question, so turning on sync takes one approval. The package checks it; the caller comes from the transport, as for `handle()`:
+
+```ts
+if (evolustr.isProtectedEvent(event)) {
+  const additive = await evolustr.checkVaultUpdate(caller, event); // reads every relay
+  if (!additive.ok || additive.value.create) requireConfirmation(); // error.type says why
+}
+// The nip44_decrypt that opens the vault, to the user's own key:
+if (!(await evolustr.isOwnVaultCiphertext(caller, ciphertext))) requireConfirmation();
+```
+
+`create: true` means no vault exists yet: allow it under your own rules, or ask.
+
 ## 4. Expose the API to apps
 
 - **Extension or injected `window.nostr`:** add `window.nostr.evolustr` with `capabilities()`, `getWrapKey()` and `enrollPasskey()`. An iframe signer's bridge script can use `exposeOnWindowNostr(window.nostr, iframeCapableSigner({ ... }))` from `@evolustr/client`.
@@ -123,7 +136,7 @@ How your signer stores `M` decides who besides the user could derive app keys:
 
 - Two apps on different origins get different keys; a request claiming another app id changes nothing.
 - A second device with the same nsec (or synced signer passkey) unlocks a strict app database.
-- Auto-approve never signs an `evolustr:` event silently.
+- Auto-approve never signs an `evolustr:` event silently, except an update that only adds wraps to the caller's own app vault (`checkVaultUpdate`). Dropping or changing a wrap, or another app's vault, still asks.
 - Requests that wait for a click don't time out.
 
 ## Example: nostr-shard-signer
