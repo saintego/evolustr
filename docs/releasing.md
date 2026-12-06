@@ -48,7 +48,7 @@ Commit as "Release 0.1.1", open a PR to `main`, and merge it once CI passes. The
 
 GitHub → **Actions** → **Publish to npm** → **Run workflow** (branch `main`) → **Run workflow**.
 
-The run waits for the `npm` environment: open the run, click **Review deployments**, tick `npm` and **Approve and deploy**. It then typechecks, tests, builds, and publishes the packages in dependency order (core, signer, client, react, rn). A version that is already on npm is skipped.
+The run waits for the `npm` environment: open the run, click **Review deployments**, tick `npm` and **Approve and deploy**. It then typechecks, tests, builds, and publishes the packages in dependency order (core, signer, client, react, rn). A version that is already on npm is skipped; if every package is skipped, the run fails with "Nothing published": the version wasn't bumped (step 1).
 
 ### 5. Check the result
 
