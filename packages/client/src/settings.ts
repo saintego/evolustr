@@ -10,6 +10,7 @@ import {
   emptySettings,
   error,
   fetchReplaceable,
+  relaysUnavailable,
   ok,
   parseSettings,
   publishReplaceable,
@@ -31,7 +32,7 @@ export interface SettingsIo {
 export const fetchSharedSettings = async (io: SettingsIo, pubkey: string, full = false): Promise<Result<SettingsDoc, EvolustrError>> => {
   const f = await fetchReplaceable(io.relays, io.relayUrls, { author: pubkey, kind: VAULT_KIND, d: SETTINGS_DTAG }, io.timeoutMs, full ? undefined : io.relayQuorum);
   if (f.kind === "none") return ok(emptySettings);
-  if (f.kind === "incomplete") return error("relaysUnavailable", "Not every relay answered");
+  if (f.kind === "incomplete") return relaysUnavailable(f.unanswered);
   try {
     return parseSettings(await io.signer.nip44Decrypt(pubkey, f.event.content));
   } catch (e) {

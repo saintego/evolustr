@@ -171,6 +171,23 @@ describe("@evolustr/signer", () => {
       for (const url of FOUR) expect(mem.store(url)).toHaveLength(0);
     });
 
+    it("a relay that always answers CLOSED (auth-required): the error names it with its reason, nothing is published (#70)", async () => {
+      const t = setup();
+      const mem = memoryRelays({ closed: new Set(["wss://r4"]), closedReason: "auth-required: we only serve authenticated users" });
+      const s = createEvolustrSigner(t.host({ relays: mem.relays, relayUrls: FOUR, relayQuorum: 3 }));
+      for (let i = 0; i < 2; i++) {
+        expect(await s.getWrapKey(web("https://a.example"))).toEqual({
+          ok: false,
+          error: {
+            type: "relaysUnavailable",
+            message: "Not every relay answered: wss://r4 (auth-required: we only serve authenticated users)",
+            relays: [{ url: "wss://r4", reason: "auth-required: we only serve authenticated users" }],
+          },
+        });
+      }
+      for (const url of FOUR) expect(mem.store(url)).toHaveLength(0);
+    });
+
     it("three relays answer empty and one refuses the connection: first use goes ahead", async () => {
       const t = setup();
       const mem = memoryRelays({ refused: new Set(["wss://r4"]) });

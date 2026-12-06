@@ -1,4 +1,5 @@
 import { isValidEvent } from "./verify.ts";
+import type { EvolustrError } from "../result.ts";
 import type { NostrEvent, QueryResult, Relays, Signer, UnsignedEvent } from "./types.ts";
 
 export type FetchedEvent =
@@ -8,6 +9,8 @@ export type FetchedEvent =
       readonly complete: boolean;
       /** Relays that answered without this newest version; send it to them (#32). */
       readonly missingOn: ReadonlyArray<string>;
+      /** Relays that didn't answer (#70); empty when `complete` with every relay. */
+      readonly unanswered: ReadonlyArray<UnansweredRelay>;
     }
   /**
    * No relay has the event, and every relay answered or failed hard (refused
@@ -15,7 +18,34 @@ export type FetchedEvent =
    */
   | { readonly kind: "none" }
   /** No event found, but not enough relays answered: don't treat it as missing. */
-  | { readonly kind: "incomplete" };
+  | { readonly kind: "incomplete"; readonly unanswered: ReadonlyArray<UnansweredRelay> };
+
+/** A relay that didn't answer a read, with its NIP-01 CLOSED reason when it sent one (#70). */
+export interface UnansweredRelay {
+  readonly url: string;
+  /** e.g. "auth-required: …" or "restricted: …". */
+  readonly reason?: string;
+}
+
+/** `relaysUnavailable`, naming the relays that didn't answer (#70). */
+export interface RelaysUnavailableError extends EvolustrError {
+  readonly type: "relaysUnavailable";
+  readonly relays: ReadonlyArray<UnansweredRelay>;
+}
+
+const describeRelay = (r: UnansweredRelay): string => (r.reason === undefined ? r.url : `${r.url} (${r.reason})`);
+
+/** The error for a read that some relays didn't answer, naming them (#70). */
+export const relaysUnavailable = (
+  relays: ReadonlyArray<UnansweredRelay>,
+): { readonly ok: false; readonly error: RelaysUnavailableError } => ({
+  ok: false,
+  error: {
+    type: "relaysUnavailable",
+    message: relays.length === 0 ? "Not every relay answered" : `Not every relay answered: ${relays.map(describeRelay).join(", ")}`,
+    relays,
+  },
+});
 
 export interface Address {
   readonly author: string;
@@ -59,14 +89,21 @@ export const fetchReplaceable = async (
   // Nothing at the quorum: the fastest relays may be the ones that lack it, so wait for the others.
   const result = found(first) === undefined && first.rest !== undefined ? await first.rest : first;
   const event = found(result);
+  const unanswered = (urls: ReadonlyArray<string>): ReadonlyArray<UnansweredRelay> =>
+    urls.map((url) => {
+      const reason = result.closedReasons?.get(url);
+      return reason === undefined ? { url } : { url, reason };
+    });
   if (event !== undefined) {
     const complete = result.failed.length === 0 || (quorum !== undefined && result.answered.length >= Math.min(quorum, urls.length));
     const missingOn = result.idsByRelay === undefined ? [] : result.answered.filter((u) => !result.idsByRelay!.get(u)?.has(event.id));
-    return { kind: "found", event, complete, missingOn };
+    return { kind: "found", event, complete, missingOn, unanswered: unanswered(result.failed) };
   }
   // "None" only when no relay may still have it: answered, or failed hard.
   const pending = result.pending ?? result.failed;
-  return pending.length === 0 && result.answered.length > 0 ? { kind: "none" } : { kind: "incomplete" };
+  return pending.length === 0 && result.answered.length > 0
+    ? { kind: "none" }
+    : { kind: "incomplete", unanswered: unanswered(pending.length > 0 ? pending : result.failed) };
 };
 
 /**

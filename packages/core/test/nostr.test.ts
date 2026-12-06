@@ -46,7 +46,7 @@ describe("vault events over relays", () => {
     const down = new Set(["wss://r3"]);
     const { relays } = memoryRelays({ down });
     const addr = { author: pubkey, kind: VAULT_KIND, d: "evolustr:v1:x" };
-    expect(await fetchReplaceable(relays, URLS, addr)).toEqual({ kind: "incomplete" });
+    expect(await fetchReplaceable(relays, URLS, addr)).toEqual({ kind: "incomplete", unanswered: [{ url: "wss://r3" }] });
     down.clear();
     expect(await fetchReplaceable(relays, URLS, addr)).toEqual({ kind: "none" });
   });
@@ -55,8 +55,8 @@ describe("vault events over relays", () => {
     const { pubkey } = user();
     const { relays } = memoryRelays({ down: new Set(["wss://r3"]) });
     const addr = { author: pubkey, kind: VAULT_KIND, d: "evolustr:v1:x" };
-    expect(await fetchReplaceable(relays, URLS, addr, 5000, 2)).toEqual({ kind: "incomplete" });
-    expect(await fetchReplaceable(relays, URLS, addr, 5000, 3)).toEqual({ kind: "incomplete" });
+    expect(await fetchReplaceable(relays, URLS, addr, 5000, 2)).toEqual({ kind: "incomplete", unanswered: [{ url: "wss://r3" }] });
+    expect(await fetchReplaceable(relays, URLS, addr, 5000, 3)).toEqual({ kind: "incomplete", unanswered: [{ url: "wss://r3" }] });
   });
 
   it("a relay that refuses the connection doesn't block none for good (#62)", async () => {
@@ -67,7 +67,7 @@ describe("vault events over relays", () => {
     expect(await fetchReplaceable(relays, URLS, addr, 5000, 2)).toEqual({ kind: "none" });
     // Every relay refusing says nothing.
     const allRefused = memoryRelays({ refused: new Set(URLS) });
-    expect(await fetchReplaceable(allRefused.relays, URLS, addr)).toEqual({ kind: "incomplete" });
+    expect(await fetchReplaceable(allRefused.relays, URLS, addr)).toEqual({ kind: "incomplete", unanswered: URLS.map((url) => ({ url })) });
   });
 
   it("a relay that answers CLOSED keeps none undecided: it may hold the vault (#64)", async () => {
@@ -75,8 +75,8 @@ describe("vault events over relays", () => {
     const addr = { author: pubkey, kind: VAULT_KIND, d: "evolustr:v1:x" };
     const mem = memoryRelays({ closed: new Set(["wss://r3"]) });
     await publishReplaceable(mem.relays, ["wss://r3"], signer, { kind: VAULT_KIND, created_at: 5, tags: [["d", "evolustr:v1:x"]], content: "vault" });
-    expect(await fetchReplaceable(mem.relays, URLS, addr)).toEqual({ kind: "incomplete" });
-    expect(await fetchReplaceable(mem.relays, URLS, addr, 5000, 2)).toEqual({ kind: "incomplete" });
+    expect(await fetchReplaceable(mem.relays, URLS, addr)).toEqual({ kind: "incomplete", unanswered: [{ url: "wss://r3", reason: "rate-limited: slow down" }] });
+    expect(await fetchReplaceable(mem.relays, URLS, addr, 5000, 2)).toEqual({ kind: "incomplete", unanswered: [{ url: "wss://r3", reason: "rate-limited: slow down" }] });
   });
 
   it("picks the newest version when relays disagree", async () => {
