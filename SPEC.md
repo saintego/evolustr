@@ -1,6 +1,6 @@
 # Evolustr Specification
 
-**Status:** Draft v0.16 (v0.16 added signer-vault wrap tags and `skDroppedAt`, and going strict with a new root key; v0.15 changed the vault format: root-wrap tags and the full history hash. Early alpha, so there is no migration.)
+**Status:** Draft v0.17 (v0.17 binds the `nip44` data wrap to its app: a v2 plaintext that names the `appId`, #79; v1 wraps are still read and rewritten as v2. v0.16 added signer-vault wrap tags and `skDroppedAt`, and going strict with a new root key; v0.15 changed the vault format: root-wrap tags and the full history hash. Early alpha, so there is no migration.)
 **Scope:** Nostr identity → one Evolu (local-first, E2E-encrypted SQLite) database per app, synced across devices, with **no backend and no storage other than Nostr relays and Evolu**.
 
 ---
@@ -78,13 +78,19 @@ Evolustr works with **any** Nostr signer. Signers that implement the Signer API,
 | `passkey` | `R` | PRF output of a client passkey, `rpId` = the app's host (§4) | `credId` | strong | WebAuthn PRF on the user's platform |
 | recovery phrase | — | It **is** `R`, as 12 BIP-39 words, written down by the user. Never stored. | — | strong (offline) | The user keeping it safe |
 | `root` | `S` | `HKDF-SHA256(R, "", "evolustr/v1/data|" + appId)` | — | — | Exactly one per vault that has `R` |
-| `nip44` | `S` | NIP-44 self-encryption, user → user, through the user's signer | — | weak | Any signer with NIP-44 |
+| `nip44` | `S` | NIP-44 self-encryption, user → user, through the user's signer, of `S` bound to the `appId` (below) | — | weak | Any signer with NIP-44 |
 
 Why two levels: the strong methods protect `R`, and `R` protects `S`. When `S` is replaced (§3.4), only the one `root` wrap is rewritten. Every passkey, signer and recovery phrase keeps working without being touched, including passkeys on other gateways and signers on other devices.
 
 `R` is created with the vault's **first strong method**: the first passkey, signer wrap or confirmed recovery phrase. A `compatible` vault used only through NIP-44 may have no `R` yet.
 
 **`R` is never reachable through NIP-44, even in `compatible` mode.** If it were, anyone who read the `nip44` wrap while the vault was weak would still know `R` after `makeStrict()`. The cost: a device that opened a `compatible` vault through `nip44` has `S` but not `R`. Once `R` exists, that device can read and write the data, but it **can't add a strong method** (passkey or signer wrap) until the user unlocks `R` there once, with a synced passkey, a capable signer that already has a wrap, or the recovery phrase. The client says so plainly instead of failing (`status.canAddStrongMethod`).
+
+**The `nip44` wrap names its app (#79).** Its plaintext is `{"v":2,"appId":"<appId>","s":"<hex S>"}`. Vault events are public, so without the `appId` any site could copy another app's `nip44` wrap (and its `sHash`) into a vault of its own and ask the signer to decrypt it as its own; v2 lets a signer check whose secret it is after decrypting (§5.5 rule 2). The `sHash` alone can't do that: it is public and names no app. Clients:
+- write v2 and read both; v1 (earlier versions) is `base64url(S)` alone;
+- refuse a v2 wrap that names another app;
+- after opening a v1 wrap through NIP-44, rewrite it as v2 in the background. That replaces a data wrap, so a capable signer asks once; if the user declines, the v1 wrap stays and the next NIP-44 unlock offers again;
+- treat a fetched vault whose only change from the local copy is the `nip44` wrap as the same vault when the new wrap opens to the local secret for this app (§6.3).
 
 `signer`, `passkey` and `root` wraps use **AES-256-GCM** with a random 12-byte IV and
 `AAD = "evolustr/v1|" + pubkey + "|" + appId + "|" + wrapType + "|" + keyId`, where `keyId` is the `signerId` or `credId` for root wraps. For the `root` data wrap, `keyId` is the **vault header**: `sHash + "|" + mode + "|" + created + "|" + SHA-256(history)` (all 64 hex characters).
@@ -321,7 +327,7 @@ A click in the app's page does **not** count as a click inside a cross-origin si
    3. **Header and mode unchanged:** `mode`, `created`, `sHash`, `history` and `rootRotation` stay the same.
    4. **Not dated in the future** (more than the signer's clock skew allowance; 10 minutes in `@evolustr/signer`).
 
-   Anything else (a dropped or changed wrap, another app's `d` tag, the signer vault, a rotation, `makeStrict()`, `downgrade()`) asks as before. The `nip44_decrypt` that opens the vault (to the user's own key) may be silent only for ciphertext found in the caller's own vault (its `nip44` data wrap). `@evolustr/signer` provides the checks: `checkVaultUpdate(caller, event)` and `isOwnVaultCiphertext(caller, ciphertext)`, built on the pure `isAdditiveVaultUpdate()` and `vaultCiphertexts()`.
+   Anything else (a dropped or changed wrap, another app's `d` tag, the signer vault, a rotation, `makeStrict()`, `downgrade()`) asks as before. The `nip44_decrypt` that opens the vault (to the user's own key) may be silent only when, **checked after decrypting** and before the page gets the text, the plaintext is a v2 data secret (§3.1) naming the caller's own `appId` whose `S` matches the `sHash` of the caller's own vault. Finding the ciphertext in the caller's vault isn't enough: any site can copy another app's wrap into a vault of its own (#79). A v1 wrap, another app's id or a mismatch: ask, as for any private decrypt. `@evolustr/signer` provides the checks: `checkVaultUpdate(caller, event)` and `checkVaultSecret(caller, plaintext)`, built on the pure `isAdditiveVaultUpdate()` and `checkVaultSecret(vault, appId, plaintext)` from `@evolustr/core`. `isOwnVaultCiphertext(caller, ciphertext)` only tells, before decrypting, whether the ciphertext is the caller's vault's wrap.
 3. Show the verified caller identity, not app-supplied names, in every Evolustr prompt.
 4. Let the user see apps with keys, revoke them, and manage signer passkeys.
 5. Passkey operations and popups only on a user gesture. An iframe signer that can't create or use a passkey inside the iframe opens a popup on its own origin **from a click inside the iframe** (e.g. its own **Unlock** button), because a popup opened without a click is blocked. It needs `allow="publickey-credentials-get; publickey-credentials-create"` on the iframe.
@@ -427,6 +433,7 @@ The pubkey is part of the hash, so two users of the same app have **different** 
   "dataWraps": [                  // wraps of S
     { "type": "root", "iv": "…", "ct": "…" }
     // a "compatible" vault also has: { "type": "nip44", "ct": "…" }
+    // (NIP-44 of {"v":2,"appId":"…","s":"<hex S>"}, §3.1)
   ],
   "rootRotation": { "proof": "<hex 32B>" }   // optional: set by rotateRoot() (§3.2 rule 10)
 }
@@ -453,7 +460,7 @@ Any app the user lets sign can publish a replacement vault event. Capable signer
 | No local database for this `(pubkey, appId)` | If a non-secret hint kept across logout says this device last saw the database **strict** and the vault is now `compatible`: **replaced**. Otherwise first use on this device. If a capable signer or a cached `R` opens the vault, its header is verified: unlock normally. If the vault is `compatible` and only NIP-44 can open it, ask the user to confirm first (`needsUserAction: "confirmWeak"`), saying not to continue if they made the database strict elsewhere. |
 | Same `sHash`, device has `R` | The vault's `root` wrap opens with `R`: normal, and its header and data wraps are used (a downgrade elsewhere looks like this); root wraps from the copy are kept. It doesn't open, or the vault lost the root data wrap the copy has: **replaced**. No root key on either side: normal. |
 | Same `sHash`, no `R`, no copy | A plain compatible vault without a root key: normal. A strict vault, or one with a root key: ask for a **strong unlock** (nothing on this device can check it). |
-| Same `sHash`, no `R`, copy | Header and data wraps equal the copy's: normal (only root wraps may differ; the copy's win). The copy has no root key and the vault only added one, with the same header and `nip44` wrap: normal. The copy **has** a root key and the vault differs: ask for a **strong unlock** (a legitimate downgrade looks like this; only `R` can tell). Otherwise: ask the user. |
+| Same `sHash`, no `R`, copy | Header and data wraps equal the copy's: normal (only root wraps may differ; the copy's win). Only the `nip44` wrap differs, with the same header and `root` data wrap (or the copy has none): open the new wrap through NIP-44; if it holds the local secret for this app (another device rewrote a v1 wrap as v2, §3.1), normal, and it becomes the copy. Otherwise as follows. The copy has no root key and the vault only added one, with the same header and `nip44` wrap: normal. The copy **has** a root key and the vault differs: ask for a **strong unlock** (a legitimate downgrade looks like this; only `R` can tell). Otherwise: ask the user. |
 | Different `sHash`, no `R`, the copy has a root key, the vault is `compatible` | **Replaced.** A database protected by a root key never follows a vault that only NIP-44 opens; `followRelay` refuses it too (`unsafeFollow`). |
 | A strong unlock gives an `R` that opens the copy but not the fetched vault | **Replaced** (`vaultReplaced`): the passkey or phrase is real, the vault is foreign. Restore the copy. Strong unlocks also try the root wraps in the copy. |
 | Different `sHash`, its `root` wrap opens with `R`, and its `history` contains the local `sHash` | A rotation moving forward (§3.4). Follow it and migrate local rows. |

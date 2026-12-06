@@ -328,7 +328,7 @@ export const checkDataSecret = (vault: Vault, s: Bytes): Result<Bytes, EvolustrE
 
 export interface CreateCompatibleInput {
   readonly s: Bytes;
-  /** NIP-44 self-encryption of S (base64url of S as plaintext), made by the signer. */
+  /** NIP-44 self-encryption of S (`nip44SealSecret`, v2), made by the signer. */
   readonly nip44Ct: string;
   readonly now: number;
   /** Set when a strong method or the phrase already exists at creation. */
@@ -575,6 +575,16 @@ export const mergeVaults = (
     dataWraps: borrowed === undefined ? base.dataWraps : [borrowed, ...base.dataWraps],
   });
 };
+
+/**
+ * The same vault with its `nip44` data wrap replaced, e.g. a v1 wrap rewritten
+ * as v2 (#79). Header and every other wrap stay. Not an additive update: a
+ * signer asks before signing it.
+ */
+export const replaceNip44Wrap = (vault: Vault, nip44Ct: string): Result<Vault, EvolustrError> =>
+  vault.mode !== "compatible"
+    ? error("invalidVault", "Only a compatible vault has a nip44 wrap")
+    : validateVault({ ...vault, dataWraps: vault.dataWraps.map((w) => (w.type === "nip44" ? { type: "nip44", ct: nip44Ct } : w)) });
 
 // ── Migration and backup decisions ──────────────────────────────────────────
 

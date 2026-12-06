@@ -5,6 +5,7 @@ import {
   createCompatibleVault,
   decideVault,
   makeStrict,
+  replaceNip44Wrap,
   randomBytes,
   rotateRoot,
   signerRootWrap,
@@ -164,4 +165,35 @@ describe("root rotation (#52 phase C)", () => {
     const forged = { ...rotated, rootRotation: { proof: "00".repeat(32) } };
     expect(decideVault(ctx, { kind: "found", vault: forged }, { sHash: sHash(s2), r, copy: strict })).toMatchObject({ type: "choose", reason: "replaced" });
   });
+
+  describe("a rewritten nip44 wrap (#79)", () => {
+    it("only the nip44 wrap changed: open it before deciding", () => {
+      const s = randomBytes(16);
+      const copy = unwrap(createCompatibleVault(ctx, { s, nip44Ct: "v1", now: 100 }));
+      const next = unwrap(replaceNip44Wrap(copy, "v2"));
+      const d = decideVault(ctx, { kind: "found", vault: next }, { sHash: sHash(s), copy });
+      expect(d).toMatchObject({ type: "verifyNip44", vault: next, otherwise: { type: "choose", reason: "ambiguous" } });
+      // With a root key in the copy, the same root data wrap is required; otherwise a strong unlock.
+      const r = randomBytes(16);
+      const withRoot = unwrap(addRootKey(ctx, copy, r, s));
+      const nextRoot = unwrap(replaceNip44Wrap(withRoot, "v2"));
+      expect(decideVault(ctx, { kind: "found", vault: nextRoot }, { sHash: sHash(s), copy: withRoot })).toMatchObject({
+        type: "verifyNip44",
+        otherwise: { type: "needsStrongUnlock" },
+      });
+    });
+
+    it("anything else changed too: no shortcut", () => {
+      const s = randomBytes(16);
+      const r = randomBytes(16);
+      const copy = unwrap(addRootKey(ctx, unwrap(createCompatibleVault(ctx, { s, nip44Ct: "v1", now: 100 })), r, s));
+      // A root data wrap sealed with another R.
+      const other = unwrap(addRootKey(ctx, unwrap(createCompatibleVault(ctx, { s, nip44Ct: "v2", now: 100 })), randomBytes(16), s));
+      expect(decideVault(ctx, { kind: "found", vault: other }, { sHash: sHash(s), copy })).toEqual({ type: "needsStrongUnlock", vault: other });
+      // With R, the root data wrap decides, as before.
+      const next = unwrap(replaceNip44Wrap(copy, "v2"));
+      expect(decideVault(ctx, { kind: "found", vault: next }, { sHash: sHash(s), r, copy })).toEqual({ type: "same" });
+    });
+  });
 });
+

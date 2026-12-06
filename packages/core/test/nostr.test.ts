@@ -13,6 +13,7 @@ import {
   randomBytes,
   readVaultEvent,
   secretKeySigner,
+  toBase64Url,
   unwrap,
   vaultEvent,
 } from "../src/index.ts";
@@ -29,7 +30,7 @@ describe("vault events over relays", () => {
     const { signer, pubkey, ctx } = user();
     const { relays } = memoryRelays();
     const s = randomBytes(16);
-    const vault = unwrap(createCompatibleVault(ctx, { s, nip44Ct: await nip44SealSecret(signer, pubkey, s), now: 10 }));
+    const vault = unwrap(createCompatibleVault(ctx, { s, nip44Ct: await nip44SealSecret(signer, ctx, s), now: 10 }));
     await publishReplaceable(relays, URLS, signer, vaultEvent(ctx, vault, 10));
 
     const fetched = await fetchReplaceable(relays, URLS, { author: pubkey, kind: VAULT_KIND, d: appVaultDTag(pubkey, ctx.appId) });
@@ -38,7 +39,16 @@ describe("vault events over relays", () => {
     expect(fetched.complete).toBe(true);
     const parsed = unwrap(readVaultEvent(ctx, fetched.event));
     expect(parsed).toEqual(vault);
-    expect(unwrap(await nip44OpenSecret(signer, pubkey, parsed))).toEqual(s);
+    expect(unwrap(await nip44OpenSecret(signer, ctx, parsed))).toEqual({ s, legacy: false });
+  });
+
+  it("nip44OpenSecret reads v1 (legacy) and refuses another app's v2 secret (#79)", async () => {
+    const { signer, pubkey, ctx } = user();
+    const s = randomBytes(16);
+    const v1 = unwrap(createCompatibleVault(ctx, { s, nip44Ct: await signer.nip44Encrypt(pubkey, toBase64Url(s)), now: 10 }));
+    expect(unwrap(await nip44OpenSecret(signer, ctx, v1))).toEqual({ s, legacy: true });
+    const other = unwrap(createCompatibleVault(ctx, { s, nip44Ct: await nip44SealSecret(signer, { ...ctx, appId: "https://y.example" }, s), now: 10 }));
+    expect(await nip44OpenSecret(signer, ctx, other)).toMatchObject({ ok: false, error: { type: "invalidVault" } });
   });
 
   it("reports none only when every relay answered", async () => {

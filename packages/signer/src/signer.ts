@@ -46,6 +46,7 @@ import {
   signerWrapAad,
   toBase64Url,
   appVaultDTag,
+  checkVaultSecret as checkVaultSecretFor,
   parseVault,
   type NostrEvent,
   type Signer,
@@ -232,10 +233,19 @@ export interface EvolustrSigner {
    */
   readonly checkVaultUpdate: (caller: Caller, event: VaultUpdateEvent) => Promise<Result<AdditiveVaultUpdate>>;
   /**
-   * True when `ciphertext` is in the caller's own app vault (its `nip44` data
-   * wrap), so a `nip44_decrypt` of it to the user's own key may be silent (#76).
+   * True when `ciphertext` is the `nip44` data wrap of the caller's own app
+   * vault. **Not enough for a silent decrypt** (#79): any site can copy
+   * another app's wrap into its own vault. Use it before decrypting, and
+   * {@link EvolustrSigner.checkVaultSecret} on the plaintext after.
    */
   readonly isOwnVaultCiphertext: (caller: Caller, ciphertext: string) => Promise<boolean>;
+  /**
+   * After a `nip44_decrypt` to the user's own key, before the page gets the
+   * text: true when `plaintext` is a v2 data secret for the caller's app that
+   * matches the caller's own vault (SPEC §5.5 rule 2, #79). Then the decrypt
+   * may be silent; otherwise ask, as for any private decrypt.
+   */
+  readonly checkVaultSecret: (caller: Caller, plaintext: string) => Promise<boolean>;
   readonly appIdFor: (caller: Caller) => Result<string>;
   readonly lock: () => Promise<void>;
 }
@@ -953,6 +963,16 @@ export const createEvolustrSigner = (host: SignerHost): EvolustrSigner => {
     return vault.ok && vaultCiphertexts(vault.value).includes(ciphertext);
   };
 
+  const checkVaultSecret: EvolustrSigner["checkVaultSecret"] = async (caller, plaintext) => {
+    const appId = appIdFor(caller);
+    if (!appId.ok) return false;
+    const pubkey = await host.getPublicKey();
+    const f = await fetchAppVault(pubkey, appId.value, false);
+    if (f.kind !== "found") return false;
+    const vault = parseVault(f.event.content);
+    return vault.ok && checkVaultSecretFor(vault.value, appId.value, plaintext).ok;
+  };
+
   return {
     handle,
     capabilities,
@@ -966,6 +986,7 @@ export const createEvolustrSigner = (host: SignerHost): EvolustrSigner => {
     isProtectedEvent,
     checkVaultUpdate,
     isOwnVaultCiphertext,
+    checkVaultSecret,
     appIdFor,
     lock,
   };
