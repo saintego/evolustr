@@ -19,6 +19,7 @@ export const poolRelays = (pool: SimplePool = new SimplePool()): Relays => ({
   query: async (urls, filter, timeoutMs, opts) => {
     const events = new Map<string, NostrEvent>();
     const idsByRelay = new Map<string, Set<string>>();
+    const closedReasons = new Map<string, string>();
     /**
      * "answered", "hard" (the connection failed: refused, DNS, TLS; it won't
      * answer), or "timeout" (it may still hold the event, #64): no answer in
@@ -54,7 +55,10 @@ export const poolRelays = (pool: SimplePool = new SimplePool()): Relays => ({
               sub.close();
             },
             // A relay that connected and then closed may hold the event (#64).
-            onclose: () => settle("timeout"),
+            onclose: (reason) => {
+              if (!settled && typeof reason === "string" && reason !== "") closedReasons.set(url, reason);
+              settle("timeout");
+            },
           });
           timer = setTimeout(() => {
             settle("timeout");
@@ -80,6 +84,7 @@ export const poolRelays = (pool: SimplePool = new SimplePool()): Relays => ({
         answered: [...answered],
         failed,
         pending: failed.filter((u) => !hard.has(u)),
+        closedReasons: new Map([...closedReasons].filter(([u]) => !done.has(u))),
         idsByRelay: new Map([...idsByRelay].filter(([u]) => done.has(u))),
       };
     };
@@ -127,10 +132,10 @@ export const poolRelays = (pool: SimplePool = new SimplePool()): Relays => ({
  * fail every request as unreachable (they might still hold events), URLs in
  * `refused` refuse the connection (#62), URLs in `closed` answer every query
  * with NIP-01 CLOSED (rate-limited, auth-required: they might still hold
- * events, #64). Replaceable events (kind 30000–39999) keep only the newest.
+ * events, #64), with `closedReason` (default "rate-limited: slow down"). Replaceable events (kind 30000–39999) keep only the newest.
  */
 export const memoryRelays = (
-  opts: { readonly down?: Set<string>; readonly refused?: Set<string>; readonly closed?: Set<string> } = {},
+  opts: { readonly down?: Set<string>; readonly refused?: Set<string>; readonly closed?: Set<string>; readonly closedReason?: string } = {},
 ) => {
   const stores = new Map<string, NostrEvent[]>();
   const store = (url: string): NostrEvent[] => {
@@ -165,6 +170,7 @@ export const memoryRelays = (
         answered,
         failed: urls.filter(unanswered),
         pending: urls.filter((u) => down.has(u) || closed.has(u)),
+        closedReasons: new Map(urls.filter((u) => closed.has(u)).map((u) => [u, opts.closedReason ?? "rate-limited: slow down"] as const)),
         idsByRelay: new Map([...per].map(([u, es]) => [u, new Set(es.map((e) => e.id))])),
       });
     },

@@ -44,6 +44,12 @@ export interface QueryResult {
    * failed relay counts as pending.
    */
   readonly pending?: ReadonlyArray<string>;
+  /**
+   * The NIP-01 CLOSED message of relays that closed the subscription instead
+   * of answering (e.g. "auth-required: …", "restricted: …"), so a caller can
+   * say why a relay didn't answer (#70).
+   */
+  readonly closedReasons?: ReadonlyMap<string, string>;
   /** Event ids each answering relay returned, to find relays that lack the newest version. */
   readonly idsByRelay?: ReadonlyMap<string, ReadonlySet<string>>;
   /** A quorum read that stopped early: the result once every relay answered or the timeout passed. */

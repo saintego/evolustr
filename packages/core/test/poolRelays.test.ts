@@ -7,12 +7,14 @@ import { startTestRelay } from "./support/relay.ts";
 const relay = startTestRelay(7790);
 const silent = startTestRelay(7791, { silent: true });
 const limiting = startTestRelay(7792, { closes: "rate-limited: slow down" });
+const authOnly = startTestRelay(7793, { closes: "auth-required: we only serve authenticated users" });
 const pool = new SimplePool();
 afterAll(async () => {
   pool.destroy();
   await relay.close();
   await silent.close();
   await limiting.close();
+  await authOnly.close();
 });
 
 // Unreachable relays are covered with memoryRelays: in Node, nostr-tools closes a
@@ -35,7 +37,7 @@ describe("poolRelays against a real WebSocket relay", () => {
     expect(await r.rest).toMatchObject({ answered: ["ws://localhost:7790"], pending: ["ws://localhost:7791"] });
     // Nothing found at the quorum: the silent relay might have it, so not "none".
     const f = await fetchReplaceable(relays, urls, { author: "00".repeat(32), kind: VAULT_KIND, d: "nothing" }, 3000, 1);
-    expect(f).toEqual({ kind: "incomplete" });
+    expect(f).toEqual({ kind: "incomplete", unanswered: [{ url: "ws://localhost:7791" }] });
   }, 15000);
 
   it("with a quorum, a found event returns without waiting (#60)", async () => {
@@ -55,7 +57,21 @@ describe("poolRelays against a real WebSocket relay", () => {
     const r = await relays.query(urls, { kinds: [VAULT_KIND], "#d": ["nothing"] }, 3000);
     expect(r).toMatchObject({ answered: ["ws://localhost:7790"], failed: ["ws://localhost:7792"], pending: ["ws://localhost:7792"] });
     const f = await fetchReplaceable(relays, urls, { author: "00".repeat(32), kind: VAULT_KIND, d: "nothing" }, 3000);
-    expect(f).toEqual({ kind: "incomplete" });
+    expect(f).toEqual({ kind: "incomplete", unanswered: [{ url: "ws://localhost:7792", reason: "rate-limited: slow down" }] });
+  }, 10000);
+
+  it("a relay that always answers CLOSED (auth-required) is named, with its reason (#70)", async () => {
+    const relays = poolRelays(pool);
+    const urls = ["ws://localhost:7790", "ws://localhost:7793"];
+    const r = await relays.query(urls, { kinds: [VAULT_KIND], "#d": ["nothing"] }, 3000);
+    expect(r.closedReasons?.get("ws://localhost:7793")).toBe("auth-required: we only serve authenticated users");
+    // Still pending, not answered (#64): it may hold the vault.
+    expect(r.pending).toEqual(["ws://localhost:7793"]);
+    const f = await fetchReplaceable(relays, urls, { author: "00".repeat(32), kind: VAULT_KIND, d: "nothing" }, 3000);
+    expect(f).toEqual({
+      kind: "incomplete",
+      unanswered: [{ url: "ws://localhost:7793", reason: "auth-required: we only serve authenticated users" }],
+    });
   }, 10000);
 
   it("publishes and fetches a replaceable event", async () => {

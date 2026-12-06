@@ -1,6 +1,6 @@
 {
   "name": "@evolustr/rn",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "React Native adapters for Evolustr: native passkeys, NIP-55 and NIP-46 signers, secure storage. Early alpha: not audited, formats may change.",
   "type": "module",
   "license": "MIT",
@@ -38,8 +38,8 @@
     "nip-46"
   ],
   "dependencies": {
-    "@evolustr/client": "0.1.1",
-    "@evolustr/core": "0.1.1"
+    "@evolustr/client": "0.1.2",
+    "@evolustr/core": "0.1.2"
   },
   "peerDependencies": {
     "expo-secure-store": "*",
@@ -55,7 +55,7 @@
     }
   },
   "devDependencies": {
-    "@evolustr/signer": "0.1.1",
+    "@evolustr/signer": "0.1.2",
     "@noble/hashes": "^2.4.0"
   }
 }

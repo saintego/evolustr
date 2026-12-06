@@ -107,6 +107,10 @@ if (!(await evolustr.isOwnVaultCiphertext(caller, ciphertext))) requireConfirmat
 
 `create: true` means no vault exists yet: allow it under your own rules, or ask.
 
+## Relays that don't answer
+
+A first setup (and any write) waits for every relay. When one doesn't answer, requests fail with `relaysUnavailable`, and `error.relays` lists those relays, each with its NIP-01 `CLOSED` reason when it sent one (#70). A relay that always answers `CLOSED` (`auth-required:`, `restricted:`) blocks first use until it's removed, so show the list: "wss://… didn't answer (it asks for a login). Remove it from your relays, or try later."
+
 ## 4. Expose the API to apps
 
 - **Extension or injected `window.nostr`:** add `window.nostr.evolustr` with `capabilities()`, `getWrapKey()` and `enrollPasskey()`. An iframe signer's bridge script can use `exposeOnWindowNostr(window.nostr, iframeCapableSigner({ ... }))` from `@evolustr/client`.

@@ -30,6 +30,7 @@ import {
   ok,
   open,
   publishReplaceable,
+  relaysUnavailable,
   randomBytes as defaultRandomBytes,
   seal,
   sha256,
@@ -460,7 +461,7 @@ export const createEvolustrSigner = (host: SignerHost): EvolustrSigner => {
       full ? undefined : host.relayQuorum,
     );
     if (f.kind === "none") return ok(null);
-    if (f.kind === "incomplete") return error("relaysUnavailable", "Not every relay answered");
+    if (f.kind === "incomplete") return relaysUnavailable(f.unanswered);
     lastEventAt = Math.max(lastEventAt, f.event.created_at);
     return parseSignerVault(f.event.content);
   };
@@ -937,8 +938,8 @@ export const createEvolustrSigner = (host: SignerHost): EvolustrSigner => {
     const pubkey = await host.getPublicKey();
     // Every relay (#62): a slow relay may hold a newer vault this one would drop wraps of.
     const f = await fetchAppVault(pubkey, appId.value, true);
-    if (f.kind === "incomplete") return error("relaysUnavailable", "Not every relay answered");
-    if (f.kind === "found" && !f.complete) return error("relaysUnavailable", "Not every relay answered");
+    if (f.kind === "incomplete") return relaysUnavailable(f.unanswered);
+    if (f.kind === "found" && !f.complete) return relaysUnavailable(f.unanswered);
     return isAdditiveVaultUpdate(f.kind === "found" ? f.event : null, event, appId.value, pubkey, { now: now() });
   };
 
