@@ -23,8 +23,9 @@ jobs:
           node-version: 22
           cache: npm
           registry-url: https://registry.npmjs.org
-      # Trusted publishing needs npm 11.5.1 or later.
-      - run: npm install -g npm@11
+      # Trusted publishing needs npm 11.5.1 or later. Pinned exactly, as the
+      # actions are: this job holds the OIDC token for publishing.
+      - run: npm install -g npm@11.21.3
       - run: npm ci
       - run: npm run typecheck
       - run: npm test

@@ -313,7 +313,15 @@ A click in the app's page does **not** count as a click inside a cross-origin si
 ### 5.5 Behaviour required of a capable signer
 
 1. Derive `appId` only from the caller identity in §5.2.
-2. **Never auto-approve** signing Kind 30078 events whose `d`-tag starts with `evolustr:`. Show "App X wants to change your Evolustr data keys" (§6.3).
+2. **Never auto-approve** signing Kind 30078 events whose `d`-tag starts with `evolustr:`. Show "App X wants to change your Evolustr data keys" (§6.3). The reason: a site that replaces a vault can drop other devices' and signers' wraps and lock the user out of that app's data.
+
+   **Exception: an additive update of the app's own vault (#76).** The common update only *adds* a wrap (the signer's own, when a device or signer joins), and asking for it protects nothing. A signer may sign an app vault event without a question when **all** of these hold:
+   1. **Its own vault:** the event's only `d` tag is `appVaultDTag(pubkey, appId)`, with `appId` computed by the signer from the caller (rule 1), never taken from the page.
+   2. **Only adds wraps:** the signer reads the current vault at that address from **every** relay (no quorum, as for writes, §6.2 rule 2a); a relay that doesn't answer means asking. The new vault keeps every root and data wrap of the current one unchanged and adds at most new ones (wrap metadata is readable without keys, so the signer can compare). With no current vault, this is the first vault, which the signer may allow under its own rules.
+   3. **Header and mode unchanged:** `mode`, `created`, `sHash`, `history` and `rootRotation` stay the same.
+   4. **Not dated in the future** (more than the signer's clock skew allowance; 10 minutes in `@evolustr/signer`).
+
+   Anything else (a dropped or changed wrap, another app's `d` tag, the signer vault, a rotation, `makeStrict()`, `downgrade()`) asks as before. The `nip44_decrypt` that opens the vault (to the user's own key) may be silent only for ciphertext found in the caller's own vault (its `nip44` data wrap). `@evolustr/signer` provides the checks: `checkVaultUpdate(caller, event)` and `isOwnVaultCiphertext(caller, ciphertext)`, built on the pure `isAdditiveVaultUpdate()` and `vaultCiphertexts()`.
 3. Show the verified caller identity, not app-supplied names, in every Evolustr prompt.
 4. Let the user see apps with keys, revoke them, and manage signer passkeys.
 5. Passkey operations and popups only on a user gesture. An iframe signer that can't create or use a passkey inside the iframe opens a popup on its own origin **from a click inside the iframe** (e.g. its own **Unlock** button), because a popup opened without a click is blocked. It needs `allow="publickey-credentials-get; publickey-credentials-create"` on the iframe.
@@ -325,7 +333,7 @@ The signer side of Evolustr is a package in this repo, so a signer adds the API 
 - the master secret `M`: creating it, its vault event, `sk` and signer-passkey wraps, unlocking
 - `signerId` and key derivation (§5.3)
 - request handling for `window.nostr.evolustr`, `evolustr_*` (NIP-46) and NIP-55
-- the auto-approve filter for vault events (§5.5 rule 2)
+- the auto-approve filter for vault events (§5.5 rule 2), and its exception for additive updates of the caller's own vault
 - optionally, cross-app secrets ([SECRETS.md](SECRETS.md))
 - **host secrets:** `getHostSecret(label)` = `HKDF(M, "evolustr/v1|host|" + label)`, a secret from `M` for the host signer's own data (e.g. its synced settings), namespaced apart from app keys (`evolustr/v1|app|…`). Host-only: no request method returns it, so apps can't obtain it. It survives a change of the signer's address, unlike a key derived from the signer's own app id. After a rotation (§5.7), `getPreviousHostSecret(label)` gives it under the previous `M`, and `getPreviousHostSecrets(label)` under every earlier one, newest first, so the host can move its data across.
 

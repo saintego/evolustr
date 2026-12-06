@@ -44,9 +44,12 @@ import {
   signerVaultDTag,
   signerWrapAad,
   toBase64Url,
+  appVaultDTag,
+  parseVault,
   type NostrEvent,
   type Signer,
 } from "@evolustr/core";
+import { type AdditiveVaultUpdate, type VaultUpdateEvent, isAdditiveVaultUpdate, vaultCiphertexts } from "./vaultUpdate.ts";
 
 // ── Types ───────────────────────────────────────────────────────────────────
 
@@ -219,6 +222,19 @@ export interface EvolustrSigner {
   readonly getPreviousHostSecrets: (label: string) => Promise<Result<ReadonlyArray<Bytes>>>;
   /** For the host's auto-approve list (SPEC §5.5 rule 2). */
   readonly isProtectedEvent: (event: { readonly kind: number; readonly tags: ReadonlyArray<ReadonlyArray<string>> }) => boolean;
+  /**
+   * The exception to SPEC §5.5 rule 2 (#76): ok when `event` is an additive
+   * update of the caller's own app vault, which the host may sign without a
+   * question. Reads the current vault from every relay (no quorum). On an
+   * error (its `type` says why), ask as before. `create: true` means no vault
+   * exists yet: the host decides under its own rules.
+   */
+  readonly checkVaultUpdate: (caller: Caller, event: VaultUpdateEvent) => Promise<Result<AdditiveVaultUpdate>>;
+  /**
+   * True when `ciphertext` is in the caller's own app vault (its `nip44` data
+   * wrap), so a `nip44_decrypt` of it to the user's own key may be silent (#76).
+   */
+  readonly isOwnVaultCiphertext: (caller: Caller, ciphertext: string) => Promise<boolean>;
   readonly appIdFor: (caller: Caller) => Result<string>;
   readonly lock: () => Promise<void>;
 }
@@ -906,6 +922,36 @@ export const createEvolustrSigner = (host: SignerHost): EvolustrSigner => {
     if (pubkey !== null) await host.cache?.remove(pubkey);
   };
 
+  const fetchAppVault = (pubkey: string, appId: string, full: boolean) =>
+    fetchReplaceable(
+      host.relays,
+      host.relayUrls,
+      { author: pubkey, kind: VAULT_KIND, d: appVaultDTag(pubkey, appId) },
+      timeoutMs,
+      full ? undefined : host.relayQuorum,
+    );
+
+  const checkVaultUpdate: EvolustrSigner["checkVaultUpdate"] = async (caller, event) => {
+    const appId = appIdFor(caller);
+    if (!appId.ok) return appId;
+    const pubkey = await host.getPublicKey();
+    // Every relay (#62): a slow relay may hold a newer vault this one would drop wraps of.
+    const f = await fetchAppVault(pubkey, appId.value, true);
+    if (f.kind === "incomplete") return error("relaysUnavailable", "Not every relay answered");
+    if (f.kind === "found" && !f.complete) return error("relaysUnavailable", "Not every relay answered");
+    return isAdditiveVaultUpdate(f.kind === "found" ? f.event : null, event, appId.value, pubkey, { now: now() });
+  };
+
+  const isOwnVaultCiphertext: EvolustrSigner["isOwnVaultCiphertext"] = async (caller, ciphertext) => {
+    const appId = appIdFor(caller);
+    if (!appId.ok) return false;
+    const pubkey = await host.getPublicKey();
+    const f = await fetchAppVault(pubkey, appId.value, false);
+    if (f.kind !== "found") return false;
+    const vault = parseVault(f.event.content);
+    return vault.ok && vaultCiphertexts(vault.value).includes(ciphertext);
+  };
+
   return {
     handle,
     capabilities,
@@ -917,6 +963,8 @@ export const createEvolustrSigner = (host: SignerHost): EvolustrSigner => {
     getPreviousHostSecret,
     getPreviousHostSecrets,
     isProtectedEvent,
+    checkVaultUpdate,
+    isOwnVaultCiphertext,
     appIdFor,
     lock,
   };
