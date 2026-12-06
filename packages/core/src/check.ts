@@ -3,7 +3,7 @@
  * Pure: the caller supplies what it fetched and what it already knows.
  */
 import type { Bytes } from "./bytes.ts";
-import { type Vault, type VaultContext, hasRootKey, headerBinding, migrationCutoff, nip44Wrap, openRootData, sameVaultCore, verifyRootRotation } from "./vault.ts";
+import { type Vault, type VaultContext, hasRootKey, headerBinding, migrationCutoff, nip44Wrap, openRootData, rootDataWrap, sameVaultCore, verifyRootRotation } from "./vault.ts";
 
 export type Fetched =
   | { readonly kind: "found"; readonly vault: Vault }
@@ -37,6 +37,12 @@ export type VaultDecision =
   | { readonly type: "same" }
   /** A rotation this device can verify (its secret is in the vault's history): follow and migrate. */
   | { readonly type: "follow"; readonly vault: Vault; readonly s: Bytes; readonly cutoff: number | null }
+  /**
+   * Only the `nip44` wrap differs from the copy (another device rewrote it as
+   * v2, #79): open the fetched wrap; if it holds this database's secret for
+   * this app, it's the same vault. Otherwise act on `otherwise`.
+   */
+  | { readonly type: "verifyNip44"; readonly vault: Vault; readonly otherwise: VaultDecision }
   /** The device can't verify a strict vault: needs a strong method or the phrase. */
   | { readonly type: "needsStrongUnlock"; readonly vault: Vault }
   /** The user must choose; `options` lists what is safe to offer. */
@@ -67,6 +73,26 @@ const decideSameSecret = (
   // No copy and no R: nothing to check a root key or strict header against (#54).
   if (copy === undefined) return vault.mode === "strict" || hasRootKey(vault) ? { type: "needsStrongUnlock", vault } : { type: "same" };
   if (sameVaultCore(copy, vault)) return { type: "same" };
+  const otherwise = decideAgainstCopy(vault, copy, canRepublish);
+  return onlyNip44Changed(copy, vault) ? { type: "verifyNip44", vault, otherwise } : otherwise;
+};
+
+/**
+ * Same header and root data wrap as the copy (or the copy has none yet), a
+ * different `nip44` wrap: what rewriting a v1 wrap as v2 looks like (#79).
+ */
+const onlyNip44Changed = (copy: Vault, vault: Vault): boolean => {
+  if (vault.mode !== "compatible" || headerBinding(copy) !== headerBinding(vault)) return false;
+  const a = nip44Wrap(copy);
+  const b = nip44Wrap(vault);
+  if (a === undefined || b === undefined || a.ct === b.ct) return false;
+  const rootCopy = rootDataWrap(copy);
+  const rootVault = rootDataWrap(vault);
+  return rootCopy === undefined || (rootVault !== undefined && rootCopy.iv === rootVault.iv && rootCopy.ct === rootVault.ct);
+};
+
+/** Without R, a fetched vault with the same secret that differs from the copy. */
+const decideAgainstCopy = (vault: Vault, copy: Vault, canRepublish: boolean): VaultDecision => {
   if (!hasRootKey(copy)) {
     // Another device added R: the header and the nip44 wrap are unchanged.
     const sameHeader = headerBinding(copy) === headerBinding(vault);

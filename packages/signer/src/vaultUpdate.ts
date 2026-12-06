@@ -107,8 +107,10 @@ const compareVaults = (cur: Vault, next: Vault): Result<AdditiveVaultUpdate, Evo
 };
 
 /**
- * The NIP-44 ciphertexts of a vault (its `nip44` data wrap): the only ones a
- * signer may decrypt without a question for the vault's app (#76).
+ * The NIP-44 ciphertexts of a vault (its `nip44` data wrap). Only says which
+ * ciphertexts belong to the vault, useful before decrypting. It doesn't make
+ * a decrypt safe: a site can copy another app's wrap into its own vault (#79).
+ * A silent decrypt needs `checkVaultSecret` on the plaintext.
  */
 export const vaultCiphertexts = (vault: Vault): ReadonlyArray<string> =>
   vault.dataWraps.flatMap((w) => (w.type === "nip44" ? [w.ct] : []));

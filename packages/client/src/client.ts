@@ -10,6 +10,7 @@ import {
   type Bytes,
   type EvolustrError,
   type Fetched,
+  type VaultDecision,
   type NostrEvent,
   type Relays,
   type Result,
@@ -67,6 +68,7 @@ import {
   migrationCutoff,
   nip44OpenSecret,
   nip44SealSecret,
+  replaceNip44Wrap,
   ok,
   openRootData,
   parseVault,
@@ -462,6 +464,38 @@ export const createEvolustr = (deps: ClientDeps, options: ClientOptions): Evolus
     await becomeReady(s.ctx, published.value, s.s, r, s.unlockedWith, s.db);
   };
 
+  /** Set when this session opened a v1 `nip44` wrap (S alone, bound to no app, #79). */
+  let nip44Upgrade = false;
+
+  /**
+   * Rewrites a v1 `nip44` wrap as v2, bound to this app (#79). It replaces a
+   * data wrap, so it isn't additive: the signer asks once. Declining leaves
+   * the v1 wrap, and the next NIP-44 unlock offers again.
+   */
+  const upgradeNip44Wrap = async (): Promise<void> => {
+    if (session.kind !== "ready" || session.vault.mode !== "compatible") return;
+    const s = session;
+    let ct: string;
+    try {
+      ct = await nip44SealSecret(deps.signer, s.ctx, s.s);
+    } catch {
+      return;
+    }
+    const next = replaceNip44Wrap(s.vault, ct);
+    if (!next.ok) return;
+    const published = await publishVault(s.ctx, next.value);
+    if (!published.ok || session !== s) return;
+    // Local copy source (#38): (a) made by this device: its nip44 wrap rewritten.
+    await becomeReady(s.ctx, published.value, s.s, s.r, s.unlockedWith, s.db);
+  };
+
+  /** In the background, after connect or unlock: a signer prompt must not delay opening the app. */
+  const startNip44Upgrade = (): void => {
+    if (!nip44Upgrade) return;
+    nip44Upgrade = false;
+    void upgradeNip44Wrap().catch(() => undefined);
+  };
+
   const readDoc = async (db: AppDatabase, key: string): Promise<SettingsDoc> => {
     const text = await db.getMeta(key);
     const doc = text === null ? null : parseSettings(text);
@@ -740,7 +774,7 @@ export const createEvolustr = (deps: ClientDeps, options: ClientOptions): Evolus
     const s = random(DATA_SECRET_LENGTH);
     let nip44Ct: string;
     try {
-      nip44Ct = await nip44SealSecret(deps.signer, ctx.pubkey, s);
+      nip44Ct = await nip44SealSecret(deps.signer, ctx, s);
     } catch (e) {
       return error("signerRefused", e instanceof Error ? e.message : String(e));
     }
@@ -802,8 +836,10 @@ export const createEvolustr = (deps: ClientDeps, options: ClientOptions): Evolus
       return ok({ state: "needsUserAction", action: "confirmWeak" });
     }
     if (vault.mode === "compatible") {
-      const s = await nip44OpenSecret(deps.signer, ctx.pubkey, vault);
+      const opened = await nip44OpenSecret(deps.signer, ctx, vault);
+      const s = opened.ok ? ok(opened.value.s) : opened;
       if (s.ok) {
+        nip44Upgrade = opened.ok && opened.value.legacy;
         const db = await deps.openDatabase(s.value);
         if (local !== undefined) await switchDatabase(local.db, db, migrationModeFor(vault, local.db.sHash, local.copy?.mode));
         // Keep a cached R only if it really opens this vault (#33).
@@ -868,9 +904,11 @@ export const createEvolustr = (deps: ClientDeps, options: ClientOptions): Evolus
     }
     if (result.ok && result.value.state === "ready" && capable !== undefined) {
       await ensureSignerWrap();
+      startNip44Upgrade();
       const st = status();
       if (st !== null) return ok({ ...result.value, status: st });
     }
+    if (result.ok && result.value.state === "ready") startNip44Upgrade();
     return result;
   };
 
@@ -926,6 +964,11 @@ export const createEvolustr = (deps: ClientDeps, options: ClientOptions): Evolus
           },
     );
 
+    return actOn(ctx, fetched, local, decision);
+  };
+
+  /** Carries out decideVault's decision in connect(). */
+  const actOn = async (ctx: VaultContext, fetched: Fetched, local: Pending["local"], decision: VaultDecision): Promise<Result<ConnectResult>> => {
     switch (decision.type) {
       case "create":
         return createVault(ctx);
@@ -952,6 +995,17 @@ export const createEvolustr = (deps: ClientDeps, options: ClientOptions): Evolus
         await switchDatabase(local?.db, db, migrationModeFor(decision.vault, local!.db.sHash, local!.copy?.mode));
         // Local copy source (#38): (b) opened with R (decideVault "follow").
         return withReady(becomeReady(ctx, decision.vault, decision.s, local!.r, "cache", db));
+      }
+      case "verifyNip44": {
+        // Another device rewrote the nip44 wrap (#79). It's the same vault when
+        // the new wrap holds this database's secret for this app.
+        const opened = await nip44OpenSecret(deps.signer, ctx, decision.vault);
+        if (!opened.ok) return actOn(ctx, fetched, local, decision.otherwise);
+        const merged = mergeVaults(local!.copy!, decision.vault);
+        const vault = merged.ok ? { ...decision.vault, rootWraps: merged.value.rootWraps } : decision.vault;
+        nip44Upgrade = opened.value.legacy;
+        // Local copy source (#38): (c) opened through NIP-44, to this database's own secret.
+        return withReady(becomeReady(ctx, vault, local!.s, undefined, "cache", local!.db));
       }
       case "needsStrongUnlock":
         return askStrongUnlock(ctx, decision.vault, local);
@@ -1006,9 +1060,11 @@ export const createEvolustr = (deps: ClientDeps, options: ClientOptions): Evolus
     const result = await unlockInner(input);
     if (result.ok && capable !== undefined) {
       await ensureSignerWrap();
+      startNip44Upgrade();
       const st = status();
       if (st !== null) return ok({ ...result.value, status: st });
     }
+    if (result.ok) startNip44Upgrade();
     return result;
   };
 
@@ -1062,7 +1118,8 @@ export const createEvolustr = (deps: ClientDeps, options: ClientOptions): Evolus
         if (!viaRoot?.ok && p.local?.copy !== undefined && hasRootKey(p.local.copy)) {
           return error("unsafeFollow", "This device's data is protected by a root key; restore with a strong method instead");
         }
-        const s = viaRoot?.ok ? viaRoot : p.vault.mode === "compatible" ? await nip44OpenSecret(deps.signer, p.ctx.pubkey, p.vault) : viaRoot ?? error("rootLocked", "A strong unlock is needed");
+        const opened = viaRoot?.ok ? null : p.vault.mode === "compatible" ? await nip44OpenSecret(deps.signer, p.ctx, p.vault) : null;
+        const s = viaRoot?.ok ? viaRoot : opened === null ? viaRoot ?? error("rootLocked", "A strong unlock is needed") : opened.ok ? ok(opened.value.s) : opened;
         if (!s.ok) return s;
         const db = await deps.openDatabase(s.value);
         // Not verifiable: copy only rows missing there, never overwrite, and keep
@@ -1071,7 +1128,10 @@ export const createEvolustr = (deps: ClientDeps, options: ClientOptions): Evolus
           lastMigration = await migrateRows(p.local.db, db, { kind: "missingOnly" });
         }
         // Local copy source (#38): (b) opened with R, or (c) through NIP-44 after the user chose to follow.
-        return becomeReady(p.ctx, p.vault, s.value, viaRoot?.ok ? p.local?.r : undefined, viaRoot?.ok ? "cache" : "nip44", db);
+        const ready = await becomeReady(p.ctx, p.vault, s.value, viaRoot?.ok ? p.local?.r : undefined, viaRoot?.ok ? "cache" : "nip44", db);
+        nip44Upgrade = ready.ok && opened?.ok === true && opened.value.legacy;
+        startNip44Upgrade();
+        return ready;
       }
       case "restorePhrase":
         if (input?.recoveryPhrase === undefined) return error("phraseRequired", "Pass the recovery phrase");
@@ -1158,7 +1218,7 @@ export const createEvolustr = (deps: ClientDeps, options: ClientOptions): Evolus
     if (s.value.r === undefined) return error("rootLocked", "Unlock the root key on this device first (unlockRoot)");
     let ct: string;
     try {
-      ct = await nip44SealSecret(deps.signer, s.value.ctx.pubkey, s.value.s);
+      ct = await nip44SealSecret(deps.signer, s.value.ctx, s.value.s);
     } catch (e) {
       return error("signerRefused", e instanceof Error ? e.message : String(e));
     }
@@ -1287,7 +1347,7 @@ export const createEvolustr = (deps: ClientDeps, options: ClientOptions): Evolus
     let nip44Ct: string | undefined;
     if (s.vault.mode === "compatible") {
       try {
-        nip44Ct = await nip44SealSecret(deps.signer, s.ctx.pubkey, newS);
+        nip44Ct = await nip44SealSecret(deps.signer, s.ctx, newS);
       } catch (e) {
         return error("signerRefused", e instanceof Error ? e.message : String(e));
       }

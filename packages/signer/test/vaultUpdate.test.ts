@@ -10,6 +10,9 @@ import {
   randomBytes,
   removeRootWrap,
   signerRootWrap,
+  encodeNip44Secret,
+  secretKeySigner,
+  toBase64Url,
   unwrap,
   vaultEvent,
 } from "@evolustr/core";
@@ -181,5 +184,52 @@ describe("signer.checkVaultUpdate (#76)", () => {
     expect(await s.isOwnVaultCiphertext({ identity: "verified", origin: ORIGIN }, "nip44-ct")).toBe(true);
     expect(await s.isOwnVaultCiphertext({ identity: "verified", origin: ORIGIN }, "other")).toBe(false);
     expect(await s.isOwnVaultCiphertext({ identity: "verified", origin: "https://b.example" }, "nip44-ct")).toBe(false);
+  });
+
+  describe("checkVaultSecret (#79)", () => {
+    const Y = "https://y.example";
+    const X = "https://x.example";
+
+    /** App Y's compatible vault with a real nip44 wrap, v1 or v2; returns Y's wrap plaintext and ciphertext. */
+    const appY = async (t: ReturnType<typeof setup>, v: 1 | 2) => {
+      const signer = secretKeySigner(t.sk);
+      const s = randomBytes(16);
+      const ctxY: VaultContext = { pubkey: t.pubkey, appId: Y };
+      const plaintext = v === 2 ? encodeNip44Secret(Y, s) : toBase64Url(s);
+      const ct = await signer.nip44Encrypt(t.pubkey, plaintext);
+      const vault = unwrap(createCompatibleVault(ctxY, { s, nip44Ct: ct, now: NOW - 100 }));
+      return { s, ctxY, plaintext, ct, vault };
+    };
+
+    it("a site that copies another app's wrap into its own vault gets no silent decrypt", async () => {
+      for (const v of [1, 2] as const) {
+        const t = setup();
+        const mem = memoryRelays();
+        const y = await appY(t, v);
+        await mem.relays.publish(FOUR, t.sign(y.vault, NOW - 50, y.ctxY), 100);
+        // X's first vault: Y's ciphertext and Y's sHash (creation is additive, so signed silently).
+        const ctxX: VaultContext = { pubkey: t.pubkey, appId: X };
+        const forged = unwrap(createCompatibleVault(ctxX, { s: y.s, nip44Ct: y.ct, now: NOW - 40 }));
+        await mem.relays.publish(FOUR, t.sign(forged, NOW - 30, ctxX), 100);
+        const signer = createEvolustrSigner(host(t, mem.relays));
+        // The ciphertext is in X's vault, so that check alone would pass.
+        expect(await signer.isOwnVaultCiphertext({ identity: "verified", origin: X }, y.ct)).toBe(true);
+        // The plaintext names Y (v2) or no app (v1): ask.
+        expect(await signer.checkVaultSecret({ identity: "verified", origin: X }, y.plaintext)).toBe(false);
+      }
+    });
+
+    it("a v2 wrap for the caller's own app passes; a v1 one asks", async () => {
+      const t = setup();
+      const mem = memoryRelays();
+      const v2 = await appY(t, 2);
+      await mem.relays.publish(FOUR, t.sign(v2.vault, NOW - 50, v2.ctxY), 100);
+      const signer = createEvolustrSigner(host(t, mem.relays));
+      expect(await signer.checkVaultSecret({ identity: "verified", origin: Y }, v2.plaintext)).toBe(true);
+      // The same plaintext with another S doesn't match the vault's sHash.
+      expect(await signer.checkVaultSecret({ identity: "verified", origin: Y }, encodeNip44Secret(Y, randomBytes(16)))).toBe(false);
+      expect(await signer.checkVaultSecret({ identity: "verified", origin: Y }, toBase64Url(v2.s))).toBe(false);
+      expect(await signer.checkVaultSecret({ identity: "verified", origin: Y }, "hello")).toBe(false);
+    });
   });
 });

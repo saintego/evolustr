@@ -101,9 +101,13 @@ if (evolustr.isProtectedEvent(event)) {
   const additive = await evolustr.checkVaultUpdate(caller, event); // reads every relay
   if (!additive.ok || additive.value.create) requireConfirmation(); // error.type says why
 }
-// The nip44_decrypt that opens the vault, to the user's own key:
-if (!(await evolustr.isOwnVaultCiphertext(caller, ciphertext))) requireConfirmation();
+// The nip44_decrypt that opens the vault, to the user's own key: decrypt,
+// then check the plaintext before the page gets it (#79).
+const plaintext = nip44Decrypt(ciphertext);
+if (!(await evolustr.checkVaultSecret(caller, plaintext))) requireConfirmation();
 ```
+
+Check the **plaintext**, not the ciphertext. Vaults are public, so a site can copy another app's `nip44` wrap into a vault of its own; only the decrypted secret says which app it belongs to (it names the `appId`, and its `S` must match the caller's vault). Wraps written before v2 name no app, so they ask; the app rewrites them as v2 the next time it opens one, which asks once (it replaces a wrap).
 
 `create: true` means no vault exists yet: allow it under your own rules, or ask.
 

@@ -7,6 +7,7 @@ export * from "./phrase.ts";
 export * from "./tags.ts";
 export * from "./appId.ts";
 export * from "./vault.ts";
+export * from "./dataSecret.ts";
 export * from "./check.ts";
 export * from "./nostr/index.ts";
 export * from "./settings.ts";

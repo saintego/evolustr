@@ -104,11 +104,13 @@ R is the recovery phrase, which never changes, so it's deliberately **not** cach
 ### Compatible mode (the default): NIP-44
 
 1. On first use the app creates a random S.
-2. It asks the signer: "encrypt S to me" (NIP-44). The signer returns ciphertext only it can decrypt.
+2. It asks the signer: "encrypt S to me" (NIP-44), with the app's id next to S. The signer returns ciphertext only it can decrypt.
 3. That goes into the vault as the `nip44` data wrap and is published.
 4. On another device, the app asks the signer to decrypt it (the user may see a prompt) and gets S.
 
 Weakness, stated honestly: any app the user lets *decrypt* with their signer can do step 4 too. It's the same protection as Nostr direct messages.
+
+The app id inside is for Evolustr-capable signers: they decrypt without asking only when the secret names the app that asks. Vaults are public, so without it a site could copy another app's envelope into its own vault and have the signer open it.
 
 ### A passkey on the app's domain
 

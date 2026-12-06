@@ -345,7 +345,7 @@ describe("client passkeys and strict mode", () => {
     await d.make().connect();
     const ctx = { pubkey, appId: APP };
     const evilS = randomBytes(16);
-    const evil = unwrap(createCompatibleVault(ctx, { s: evilS, nip44Ct: await nip44SealSecret(w.signer, pubkey, evilS), now: w.now() + 500 }));
+    const evil = unwrap(createCompatibleVault(ctx, { s: evilS, nip44Ct: await nip44SealSecret(w.signer, ctx, evilS), now: w.now() + 500 }));
     w.tick(1000);
     await w.mem.relays.publish(URLS, await w.signer.signEvent(vaultEvent(ctx, evil, w.now())), 100);
     const r = unwrap(await d.make().connect());
@@ -451,7 +451,7 @@ describe("client passkeys and strict mode", () => {
     await a.logout();
     const ctx = { pubkey: ra.pubkey, appId: APP };
     const evilS = randomBytes(16);
-    const evil = unwrap(createCompatibleVault(ctx, { s: evilS, nip44Ct: await nip44SealSecret(w.signer, ra.pubkey, evilS), now: w.now() + 500 }));
+    const evil = unwrap(createCompatibleVault(ctx, { s: evilS, nip44Ct: await nip44SealSecret(w.signer, ctx, evilS), now: w.now() + 500 }));
     w.tick(1000);
     await w.mem.relays.publish(URLS, await w.signer.signEvent(vaultEvent(ctx, evil, w.now())), 100);
     // The real phrase can't open the forged vault, so it isn't offered (#54).
