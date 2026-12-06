@@ -1,6 +1,6 @@
 {
   "name": "@evolustr/client",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "type": "module",
   "license": "MIT",
   "exports": {
@@ -16,12 +16,12 @@
     "README.md"
   ],
   "dependencies": {
-    "@evolustr/core": "0.1.2",
+    "@evolustr/core": "0.1.3",
     "nostr-tools": "2.26.1",
     "@evolu/common": "8.30.0"
   },
   "devDependencies": {
-    "@evolustr/signer": "0.1.2"
+    "@evolustr/signer": "0.1.3"
   },
   "description": "Open an app's Evolu database with a Nostr login, on any device. Early alpha: not audited, formats may change.",
   "types": "./dist/index.d.ts",

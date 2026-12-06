@@ -35,6 +35,7 @@ jobs:
       # Prereleases (0.2.0-beta.1) go to the "next" tag, not "latest".
       - name: Publish
         run: |
+          published=0
           for p in core signer client react rn; do
             name="@evolustr/$p"
             version=$(node -p "require('./packages/$p/package.json').version")
@@ -46,4 +47,9 @@ jobs:
             case "$version" in *-*) tag=next ;; esac
             npm publish --provenance --tag "$tag" -w "$name"
             echo "Published $name@$version ($tag)"
+            published=$((published + 1))
           done
+          if [ "$published" -eq 0 ]; then
+            echo "::error::Nothing published: every package is already on npm at this version. Bump it first (node tools/set-version.mjs, docs/releasing.md)."
+            exit 1
+          fi
