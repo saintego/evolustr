@@ -49,7 +49,7 @@ Switching to strict is one action (`makeStrict()`). It protects what the user wr
 - **Private app data next to a public identity.** Settings, drafts, notes, bookmarks, app state: things that shouldn't be public events, available on every device the user logs in from.
 - **A real database instead of encrypted events.** You could store everything in NIP-44-encrypted events (kind 30078). That works for a little data. Evolu gives you SQL queries, offline use, conflict-free merging when two devices edit at once, and efficient sync of many small changes.
 - **No backend to run.** Vaults live on Nostr relays, data on Evolu's relay (theirs or one you host). It works on static hosting and nsites.
-- **Any signer works.** Signers that implement the Evolustr Signer API, and passkeys, make strict mode smoother; see [docs/signer-integration.md](docs/signer-integration.md).
+- **Any signer works.** Signers that implement the Evolustr Signer API, and passkeys, make strict mode smoother; see [docs/signer-integration.md](docs/signer-integration.md). [nostr-shard-signer](https://github.com/saintego/nostr-shard-signer) ([shardsigner.com](https://shardsigner.com)) is the first signer to implement it, and the reference for `@evolustr/signer`.
 
 ## What it doesn't do
 
@@ -68,6 +68,14 @@ Switching to strict is one action (`makeStrict()`). It protects what the user wr
 | [`@evolustr/signer`](packages/signer) | For signer developers: adds the Evolustr Signer API to a signer (per-app keys, one passkey for all apps). |
 | [`@evolustr/rn`](packages/rn) | React Native: native passkeys, NIP-55 (Amber) and NIP-46 signers, secure storage. |
 | [`@evolustr/core`](packages/core) | Shared crypto, vault format, Nostr I/O. |
+
+## Signers that support Evolustr
+
+| Signer | Type | Status |
+|---|---|---|
+| [nostr-shard-signer](https://github.com/saintego/nostr-shard-signer) | Iframe signer for the web (Google/Apple login, or your extension or bunker) | The first implementation and the reference for [`@evolustr/signer`](packages/signer). Early alpha, like Evolustr. |
+
+Others are welcome: [docs/signer-integration.md](docs/signer-integration.md) shows what a signer needs. Every other signer still works with Evolustr in compatible mode, and with passkeys for strict mode.
 
 ## Quick start (app)
 

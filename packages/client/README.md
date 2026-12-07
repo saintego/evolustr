@@ -6,7 +6,7 @@
 >
 > Keep your own backup of anything important, save your recovery phrase, and don't use it to protect high-value secrets (keys to funds, bank credentials). See the [project README](https://github.com/saintego/evolustr#readme) and the [open issues](https://github.com/saintego/evolustr/issues).
 
-Opens an app's [Evolu](https://www.evolu.dev) database for the signed-in Nostr user, on any device. See the [main README](https://github.com/saintego/evolustr#readme) for the quick start and [SPEC.md](https://github.com/saintego/evolustr/blob/main/SPEC.md) for the design.
+Opens an app's [Evolu](https://www.evolu.dev) database for the signed-in Nostr user, on any device. With a signer that implements the Evolustr Signer API, such as [nostr-shard-signer](https://github.com/saintego/nostr-shard-signer) (the first one), strict mode needs no passkey setup in the app. See the [main README](https://github.com/saintego/evolustr#readme) for the quick start and [SPEC.md](https://github.com/saintego/evolustr/blob/main/SPEC.md) for the design.
 
 Every method returns a `Result`: `{ ok: true, value }` or `{ ok: false, error: { type, message } }`.
 
