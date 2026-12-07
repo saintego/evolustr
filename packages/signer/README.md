@@ -6,7 +6,9 @@
 >
 > Keep your own backup of anything important, save your recovery phrase, and don't use it to protect high-value secrets (keys to funds, bank credentials). See the [project README](https://github.com/saintego/evolustr#readme) and the [open issues](https://github.com/saintego/evolustr/issues).
 
-The signer side of Evolustr: lets a Nostr signer (iframe signer, browser extension, NIP-46 bunker, NIP-55 Android signer) give each app its own strong key. Read the [integration guide](https://github.com/saintego/evolustr/blob/main/docs/signer-integration.md) first; the design is in [SPEC.md](https://github.com/saintego/evolustr/blob/main/SPEC.md) §5.
+The signer side of Evolustr: lets a Nostr signer (iframe signer, browser extension, NIP-46 bunker, NIP-55 Android signer) give each app its own strong key.
+
+**First implementation:** [nostr-shard-signer](https://github.com/saintego/nostr-shard-signer) (an iframe signer, [shardsigner.com](https://shardsigner.com)) embeds this package and is the reference for how to wire it into a signer; see its example in the integration guide. Read the [integration guide](https://github.com/saintego/evolustr/blob/main/docs/signer-integration.md) first; the design is in [SPEC.md](https://github.com/saintego/evolustr/blob/main/SPEC.md) §5.
 
 ## Host interface
 
