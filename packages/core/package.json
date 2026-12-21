@@ -16,9 +16,9 @@
     "README.md"
   ],
   "dependencies": {
-    "@noble/ciphers": "2.4.0",
-    "@noble/hashes": "2.4.0",
-    "@scure/bip39": "2.4.0",
+    "@noble/ciphers": "2.5.0",
+    "@noble/hashes": "2.5.0",
+    "@scure/bip39": "2.5.0",
     "nostr-tools": "2.26.1"
   },
   "description": "Shared crypto, vault format and Nostr I/O for Evolustr. Early alpha: not audited, formats may change.",
